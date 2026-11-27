@@ -29,78 +29,78 @@ tokenizer, model = load_model()
 # ── Source selection ──────────────────────────────────────────────────────────
 source = st.selectbox(
     ":green[✳ Choose a review source]",
-    ['🎮 Steam', '📱 Google Play', '✏️ Custom Text']
+    ['🍎 App Store (iTunes)', '📱 Google Play', '✏️ Custom Text']
 )
 
 reviews_list = []
 
-# ── 1. STEAM ──────────────────────────────────────────────────────────────────
-if source == '🎮 Steam':
+# ── 1. APP STORE (iTunes RSS — public JSON, no auth, no IP blocking) ──────────
+if source == '🍎 App Store (iTunes)':
     st.markdown("""
-**Enter a Steam App ID or store URL.**
-> Example IDs: `570` (Dota 2) · `730` (CS2) · `413150` (Stardew Valley) · `1091500` (Cyberpunk 2077)
-> Example URL: `https://store.steampowered.com/app/570/Dota_2/`
-""")
-    steam_input = st.text_input(":green[✳ Steam App ID or URL]", value="")
-    num_reviews = st.slider("Number of reviews to fetch", 5, 100, 20)
+**Enter an Apple App Store app ID or URL.**
+> Example IDs: `324684580` (Spotify) · `544007664` (YouTube) · `389801252` (Instagram) · `310633997` (WhatsApp)
+> Example URL: `https://apps.apple.com/us/app/spotify/id324684580`
 
-    def extract_steam_id(inp: str):
-        # Extract from full store URL
-        m = re.search(r'store\.steampowered\.com/app/(\d+)', inp)
+💡 Find the ID in any App Store URL after `/id` — e.g. `.../id`**324684580**
+""")
+    itunes_input = st.text_input(":green[✳ App Store App ID or URL]", value="")
+    num_reviews  = st.slider("Number of reviews to fetch", 5, 50, 20)
+    country      = st.selectbox("Country store", ['us', 'gb', 'au', 'ca', 'in', 'de', 'fr', 'jp'], index=0)
+
+    def extract_itunes_id(inp: str):
+        m = re.search(r'/id(\d+)', inp)          # from full URL
         if m:
             return m.group(1)
-        # Plain numeric ID
-        if inp.strip().isdigit():
+        if inp.strip().isdigit():                 # plain numeric ID
             return inp.strip()
         return None
 
-    def fetch_steam_reviews(app_id: str, count: int = 20):
-        url = f"https://store.steampowered.com/appreviews/{app_id}"
-        params = {
-            'json': 1,
-            'num_per_page': min(count, 100),
-            'language': 'english',
-            'review_type': 'all',
-            'purchase_type': 'all',
-            'filter': 'recent',
-        }
-        # Steam blocks requests without a browser-like User-Agent
-        headers = {
-            'User-Agent': (
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                'AppleWebKit/537.36 (KHTML, like Gecko) '
-                'Chrome/125.0.0.0 Safari/537.36'
-            ),
-            'Accept-Language': 'en-US,en;q=0.9',
-        }
-        try:
-            r = requests.get(url, params=params, headers=headers, timeout=15)
-            r.raise_for_status()
-            if not r.text.strip():
-                st.error("Steam returned an empty response. The app ID may be invalid or region-blocked.")
-                return []
-            data = r.json()
-            if data.get('success') == 1:
-                return [rev['review'] for rev in data.get('reviews', []) if rev.get('review')]
-            else:
-                st.error(f"Steam API returned success=0. Check the App ID.")
-        except requests.exceptions.HTTPError as e:
-            st.error(f"Steam HTTP error {r.status_code}: {e}")
-        except requests.exceptions.JSONDecodeError:
-            st.error("Steam returned unexpected content (not JSON). The App ID may be invalid.")
-        except Exception as e:
-            st.error(f"Steam API error: {e}")
-        return []
+    def fetch_itunes_reviews(app_id: str, country: str = 'us', count: int = 20):
+        """
+        Uses Apple's public RSS JSON feed — no auth, no bot protection.
+        Returns up to 500 reviews across pages (50 per page max).
+        """
+        reviews_out = []
+        pages = min((count + 49) // 50, 10)      # each page has up to 50 reviews
+        for page in range(1, pages + 1):
+            url = (
+                f"https://itunes.apple.com/{country}/rss/customerreviews"
+                f"/page={page}/id={app_id}/sortby=mostrecent/json"
+            )
+            try:
+                r = requests.get(url, timeout=10)
+                r.raise_for_status()
+                feed = r.json().get('feed', {})
+                entries = feed.get('entry', [])
+                # First entry is app metadata, not a review — skip if no 'content'
+                for entry in entries:
+                    content = entry.get('content', {})
+                    if isinstance(content, dict):
+                        text = content.get('label', '').strip()
+                        if text:
+                            reviews_out.append(text)
+            except requests.exceptions.HTTPError as e:
+                # 400 means no more pages — normal, just stop
+                if r.status_code == 400:
+                    break
+                st.error(f"App Store error (page {page}): {e}")
+                break
+            except Exception as e:
+                st.error(f"App Store error: {e}")
+                break
+            if len(reviews_out) >= count:
+                break
+        return reviews_out[:count]
 
-    app_id = extract_steam_id(steam_input) if steam_input.strip() else None
+    app_id = extract_itunes_id(itunes_input) if itunes_input.strip() else None
 
     if app_id and st.button('⚙️ Start Analyzing'):
-        with st.spinner("Fetching Steam reviews… 🎮"):
-            reviews_list = fetch_steam_reviews(app_id, num_reviews)
+        with st.spinner("Fetching App Store reviews… 🍎"):
+            reviews_list = fetch_itunes_reviews(app_id, country, num_reviews)
         if not reviews_list:
-            st.warning("⚠ No reviews found. Check the App ID and try again.")
-    elif steam_input.strip() and not app_id:
-        st.warning("⚠ Could not find a valid Steam App ID in that input.")
+            st.warning("⚠ No reviews found. The App ID may be wrong, or no reviews exist for this country store.")
+    elif itunes_input.strip() and not app_id:
+        st.warning("⚠ Could not find a valid App Store ID in that input.")
 
 # ── 2. GOOGLE PLAY ───────────────────────────────────────────────────────────
 elif source == '📱 Google Play':
