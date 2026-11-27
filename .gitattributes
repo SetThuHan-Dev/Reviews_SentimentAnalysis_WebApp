@@ -1,1 +1,1 @@
-*.bin filter=lfs diff=lfs merge=lfs -text
+# LFS tracking removed — model is fetched from HuggingFace Hub at runtime

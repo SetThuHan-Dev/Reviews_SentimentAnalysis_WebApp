@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
-import streamlit as st
 import validators
 from wordcloud import WordCloud, STOPWORDS
 import matplotlib.pyplot as plt
@@ -16,17 +15,18 @@ pd.set_option('display.max_colwidth', 0)
 
 st.title("Sentiment Analysis on Reviews 🚀")
 
-# loading model locally from local file pytorch_model.bin
-PATH = 'bert-base-multilingual-uncased-sentiment'
-tokenizer = AutoTokenizer.from_pretrained(PATH, local_files_only=True)
+# Model ID on HuggingFace Hub — fetched automatically at runtime (no local file needed)
+HF_MODEL_ID = 'nlptown/bert-base-multilingual-uncased-sentiment'
 
 
-# loading model only once
-@st.cache
+# loading model only once — downloads & caches from HuggingFace on first run
+@st.cache_resource
 def load_model():
-    return AutoModelForSequenceClassification.from_pretrained('bert-base-multilingual-uncased-sentiment')
+    tokenizer = AutoTokenizer.from_pretrained(HF_MODEL_ID)
+    model = AutoModelForSequenceClassification.from_pretrained(HF_MODEL_ID)
+    return tokenizer, model
 
-model = load_model()
+tokenizer, model = load_model()
 
 
 # example link

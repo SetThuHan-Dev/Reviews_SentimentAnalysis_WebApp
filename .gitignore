@@ -3,6 +3,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# HuggingFace model cache — fetched at runtime, not committed to repo
+bert-base-multilingual-uncased-sentiment/
+*.bin
+*.safetensors
+
+
 # C extensions
 *.so
 
