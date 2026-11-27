@@ -64,11 +64,30 @@ if source == '🎮 Steam':
             'purchase_type': 'all',
             'filter': 'recent',
         }
+        # Steam blocks requests without a browser-like User-Agent
+        headers = {
+            'User-Agent': (
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                'AppleWebKit/537.36 (KHTML, like Gecko) '
+                'Chrome/125.0.0.0 Safari/537.36'
+            ),
+            'Accept-Language': 'en-US,en;q=0.9',
+        }
         try:
-            r = requests.get(url, params=params, timeout=10)
+            r = requests.get(url, params=params, headers=headers, timeout=15)
+            r.raise_for_status()
+            if not r.text.strip():
+                st.error("Steam returned an empty response. The app ID may be invalid or region-blocked.")
+                return []
             data = r.json()
             if data.get('success') == 1:
                 return [rev['review'] for rev in data.get('reviews', []) if rev.get('review')]
+            else:
+                st.error(f"Steam API returned success=0. Check the App ID.")
+        except requests.exceptions.HTTPError as e:
+            st.error(f"Steam HTTP error {r.status_code}: {e}")
+        except requests.exceptions.JSONDecodeError:
+            st.error("Steam returned unexpected content (not JSON). The App ID may be invalid.")
         except Exception as e:
             st.error(f"Steam API error: {e}")
         return []
